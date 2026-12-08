@@ -1,0 +1,8 @@
+{
+  "name": "AQUARACE - Sistem Manajemen Kejuaraan Renang Junior Sporty",
+  "description": "Sistem manajemen kejuaraan renang junior sporty lengkap untuk pendaftaran atlet online, E-Ticket, verifikasi pembayaran, penyusunan seri (heats), buku acara, input hasil, klasemen medali, dan piagam otomatis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

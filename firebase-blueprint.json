@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "Event": {
+      "title": "Event",
+      "description": "Swimming competition event configuration, pricing, bundling, and bank payment info.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "desc": { "type": "string", "maxLength": 500 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "baseFee": { "type": "number" },
+        "useRacePrice": { "type": "boolean" },
+        "bundleEnabled": { "type": "boolean" },
+        "bundleMinRaces": { "type": "number" },
+        "bundlePrice": { "type": "number" },
+        "bundleExtraPrice": { "type": "number" },
+        "bundleWaiveBase": { "type": "boolean" },
+        "lanes": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Buka", "Ditutup", "Selesai"] },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankAccount": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankHolder": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "waGroupLink": { "type": "string", "maxLength": 500 },
+        "bannerUrl": { "type": "string", "maxLength": 700000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "date", "location", "baseFee", "lanes", "status", "bankName", "bankAccount", "bankHolder", "createdAt"]
+    },
+    "EventTemplate": {
+      "title": "EventTemplate",
+      "description": "Certificate image template stored separately per event and type to stay well within Firestore document size limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["juara_umum", "juara_seri", "peserta"] },
+        "imageUrl": { "type": "string", "maxLength": 900000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "event_id", "type", "imageUrl", "updatedAt"]
+    },
+    "AgeCategory": {
+      "title": "AgeCategory",
+      "description": "Age group (KU) definition belonging to an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "minAge": { "type": "number" },
+        "maxAge": { "type": "number" }
+      },
+      "required": ["id", "event_id", "name", "minAge", "maxAge"]
+    },
+    "RaceNumber": {
+      "title": "RaceNumber",
+      "description": "Individual or relay swimming race event definition belonging to an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "distance": { "type": "number" },
+        "stroke": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "catId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gender": { "type": "string", "enum": ["Putra", "Putri", "Mix"] },
+        "system": { "type": "string", "enum": ["Timed Finals", "Prelims & Finals"] },
+        "price": { "type": "number" },
+        "quota": { "type": "number" },
+        "isRelay": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif"] }
+      },
+      "required": ["id", "event_id", "order", "name", "distance", "stroke", "catId", "gender", "system", "price", "quota", "status"]
+    },
+    "Athlete": {
+      "title": "Athlete",
+      "description": "Public competition profile of a registered swimmer or relay team (PII isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "gender": { "type": "string", "enum": ["Putra", "Putri"] },
+        "tgl_lahir": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "klub": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "event_id", "nama", "gender", "tgl_lahir", "klub", "createdAt"]
+    },
+    "AthletePrivateContact": {
+      "title": "AthletePrivateContact",
+      "description": "Isolated PII contact details for an athlete accessible only to event staff and owner.",
+      "type": "object",
+      "properties": {
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tempat_lahir": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pelatih": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "ortu": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "whatsapp": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["event_id", "tempat_lahir", "pelatih", "ortu", "whatsapp"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Athlete registration record keyed by unique registration number (REG-XXXXXX).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^REG-[A-Z0-9]+$" },
+        "nomor_registrasi": { "type": "string", "maxLength": 32, "pattern": "^REG-[A-Z0-9]+$" },
+        "atlet_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "total_tagihan": { "type": "number" },
+        "status_bayar": { "type": "string", "enum": ["Belum Bayar", "Verifikasi", "Lunas", "Ditolak"] },
+        "bukti_bayar_url": { "type": "string", "maxLength": 700000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "verifiedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nomor_registrasi", "atlet_id", "event_id", "total_tagihan", "status_bayar", "createdAt"]
+    },
+    "RegItem": {
+      "title": "RegItem",
+      "description": "Individual race selection entry with seed time and optional relay member names (max 4).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "regId": { "type": "string", "maxLength": 128, "pattern": "^REG-[A-Z0-9]+$" },
+        "raceNumberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seedTime": { "type": "string", "maxLength": 32 },
+        "relayMembers": { "type": "array" }
+      },
+      "required": ["id", "event_id", "regId", "raceNumberId", "seedTime", "relayMembers"]
+    },
+    "Heat": {
+      "title": "Heat",
+      "description": "Generated competition heat/series for a race number.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "race_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "round": { "type": "string", "enum": ["Penyisihan", "Final"] },
+        "heat_no": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "event_id", "race_id", "round", "heat_no", "createdAt"]
+    },
+    "HeatLane": {
+      "title": "HeatLane",
+      "description": "Lane assignment and recorded finish time/status inside a heat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "heat_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "race_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nomor_lintasan": { "type": "number" },
+        "atlet_id": { "type": "string", "maxLength": 128 },
+        "seed_time": { "type": "string", "maxLength": 32 },
+        "relay_members": { "type": "array" },
+        "waktu": { "type": "string", "maxLength": 32 },
+        "status_hasil": { "type": "string", "enum": ["Finish", "DNS", "DNF", "DSQ"] }
+      },
+      "required": ["id", "event_id", "heat_id", "race_id", "nomor_lintasan", "seed_time", "relay_members", "waktu", "status_hasil"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Role-based access control document for event staff (event_admin, treasurer, timekeeper) keyed by sanitized lowercase Google email.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "authType": { "type": "string", "enum": ["google", "password"] },
+        "role": { "type": "string", "enum": ["event_admin", "treasurer", "timekeeper"] },
+        "event_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "username", "role", "event_id", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Swimming competition events catalog."
+    },
+    "/eventTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/EventTemplate" },
+      "description": "Certificate background image templates per event and award type."
+    },
+    "/ageCategories/{catId}": {
+      "schema": { "$ref": "#/entities/AgeCategory" },
+      "description": "Age group categories per event."
+    },
+    "/raceNumbers/{raceId}": {
+      "schema": { "$ref": "#/entities/RaceNumber" },
+      "description": "Swimming race numbers and quotas per event."
+    },
+    "/athletes/{athId}": {
+      "schema": { "$ref": "#/entities/Athlete" },
+      "description": "Public competition profiles of registered athletes."
+    },
+    "/athletes/{athId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/AthletePrivateContact" },
+      "description": "Isolated PII contact details (phone, email, parent, coach, place of birth) restricted to event staff and owner."
+    },
+    "/registrations/{regId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Athlete registrations keyed by registration number (REG-XXXXXX)."
+    },
+    "/regItems/{itemId}": {
+      "schema": { "$ref": "#/entities/RegItem" },
+      "description": "Selected race numbers, seed times, and relay rosters per registration."
+    },
+    "/heats/{heatId}": {
+      "schema": { "$ref": "#/entities/Heat" },
+      "description": "Competition heats generated for each race number."
+    },
+    "/heatLanes/{laneId}": {
+      "schema": { "$ref": "#/entities/HeatLane" },
+      "description": "Individual lane assignments and recorded race times."
+    },
+    "/staffAccounts/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAccount" },
+      "description": "Staff RBAC directory keyed by sanitized Google email."
+    }
+  }
+}

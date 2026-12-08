@@ -1,0 +1,519 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HARDENED PRIMITIVES
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRegId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 32 && id.matches('^REG-[A-Z0-9]+$');
+    }
+
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isOwner() {
+      return isVerifiedUser() &&
+        request.auth.token.email.lower() == 'sarang.semut3135@gmail.com';
+    }
+
+    function staffDocPath() {
+      return /databases/$(database)/documents/staffAccounts/$(emailKey(request.auth.token.email));
+    }
+
+    function staffUidDocPath() {
+      return /databases/$(database)/documents/staffAccounts/$(request.auth.uid);
+    }
+
+    function hasStaffRole(eventId, roles) {
+      return (
+        isSignedIn() &&
+        exists(staffUidDocPath()) &&
+        get(staffUidDocPath()).data.event_id == eventId &&
+        get(staffUidDocPath()).data.role in roles
+      ) || (
+        isVerifiedUser() &&
+        exists(staffDocPath()) &&
+        get(staffDocPath()).data.event_id == eventId &&
+        get(staffDocPath()).data.role in roles
+      );
+    }
+
+    function isEventAdmin(eventId) {
+      return hasStaffRole(eventId, ['event_admin']);
+    }
+
+    function isTreasurer(eventId) {
+      return hasStaffRole(eventId, ['treasurer']);
+    }
+
+    function isTimekeeper(eventId) {
+      return hasStaffRole(eventId, ['timekeeper']);
+    }
+
+    function isEventStaff(eventId) {
+      return hasStaffRole(eventId, ['event_admin', 'treasurer', 'timekeeper']);
+    }
+
+    function isValidRelayMembers(listVal) {
+      return listVal is list &&
+        listVal.size() <= 4 &&
+        (listVal.size() < 1 || (listVal[0] is string && listVal[0].size() <= 120)) &&
+        (listVal.size() < 2 || (listVal[1] is string && listVal[1].size() <= 120)) &&
+        (listVal.size() < 3 || (listVal[2] is string && listVal[2].size() <= 120)) &&
+        (listVal.size() < 4 || (listVal[3] is string && listVal[3].size() <= 120));
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (ANTI-UPDATE-GAP)
+    // =========================================================================
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'date', 'location', 'baseFee', 'lanes',
+          'status', 'bankName', 'bankAccount', 'bankHolder', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'desc', 'date', 'location', 'baseFee',
+          'useRacePrice', 'bundleEnabled', 'bundleMinRaces', 'bundlePrice',
+          'bundleExtraPrice', 'bundleWaiveBase', 'lanes', 'status',
+          'bankName', 'bankAccount', 'bankHolder', 'waGroupLink',
+          'bannerUrl', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        (!('desc' in data) || (data.desc is string && data.desc.size() <= 500)) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+        data.baseFee is number && data.baseFee >= 0 && data.baseFee <= 100000000 &&
+        (!('useRacePrice' in data) || data.useRacePrice is bool) &&
+        (!('bundleEnabled' in data) || data.bundleEnabled is bool) &&
+        (!('bundleMinRaces' in data) || (data.bundleMinRaces is number && data.bundleMinRaces >= 1 && data.bundleMinRaces <= 50)) &&
+        (!('bundlePrice' in data) || (data.bundlePrice is number && data.bundlePrice >= 0 && data.bundlePrice <= 100000000)) &&
+        (!('bundleExtraPrice' in data) || (data.bundleExtraPrice is number && data.bundleExtraPrice >= 0 && data.bundleExtraPrice <= 100000000)) &&
+        (!('bundleWaiveBase' in data) || data.bundleWaiveBase is bool) &&
+        data.lanes is number && data.lanes >= 2 && data.lanes <= 12 &&
+        data.status in ['Draft', 'Buka', 'Ditutup', 'Selesai'] &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100 &&
+        data.bankAccount is string && data.bankAccount.size() >= 1 && data.bankAccount.size() <= 100 &&
+        data.bankHolder is string && data.bankHolder.size() >= 1 && data.bankHolder.size() <= 150 &&
+        (!('waGroupLink' in data) || (data.waGroupLink is string && data.waGroupLink.size() <= 500)) &&
+        (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 700000)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEventTemplate(data) {
+      return data.keys().hasAll(['id', 'event_id', 'type', 'imageUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'event_id', 'type', 'imageUrl', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        data.type in ['juara_umum', 'juara_seri', 'peserta'] &&
+        data.imageUrl is string && data.imageUrl.size() <= 900000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAgeCategory(data) {
+      return data.keys().hasAll(['id', 'event_id', 'name', 'minAge', 'maxAge']) &&
+        data.keys().hasOnly(['id', 'event_id', 'name', 'minAge', 'maxAge']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.minAge is number && data.minAge >= 0 && data.minAge <= 120 &&
+        data.maxAge is number && data.maxAge >= data.minAge && data.maxAge <= 150;
+    }
+
+    function isValidRaceNumber(data) {
+      return data.keys().hasAll([
+          'id', 'event_id', 'order', 'name', 'distance', 'stroke',
+          'catId', 'gender', 'system', 'price', 'quota', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'event_id', 'order', 'name', 'distance', 'stroke',
+          'catId', 'gender', 'system', 'price', 'quota', 'isRelay', 'status'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        data.order is number && data.order >= 1 && data.order <= 9999 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.distance is number && data.distance >= 1 && data.distance <= 10000 &&
+        data.stroke is string && data.stroke.size() >= 1 && data.stroke.size() <= 100 &&
+        isValidId(data.catId) &&
+        data.gender in ['Putra', 'Putri', 'Mix'] &&
+        data.system in ['Timed Finals', 'Prelims & Finals'] &&
+        data.price is number && data.price >= 0 && data.price <= 100000000 &&
+        data.quota is number && data.quota >= 0 && data.quota <= 5000 &&
+        (!('isRelay' in data) || data.isRelay is bool) &&
+        data.status in ['Aktif', 'Nonaktif'];
+    }
+
+    function isValidAthlete(data) {
+      return data.keys().hasAll(['id', 'event_id', 'nama', 'gender', 'tgl_lahir', 'klub', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'event_id', 'nama', 'gender', 'tgl_lahir', 'klub', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 150 &&
+        data.gender in ['Putra', 'Putri'] &&
+        data.tgl_lahir is string && data.tgl_lahir.size() >= 8 && data.tgl_lahir.size() <= 20 &&
+        data.klub is string && data.klub.size() >= 1 && data.klub.size() <= 150 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAthletePrivate(data) {
+      return data.keys().hasAll(['event_id', 'tempat_lahir', 'pelatih', 'ortu', 'whatsapp']) &&
+        data.keys().hasOnly(['event_id', 'tempat_lahir', 'pelatih', 'ortu', 'whatsapp', 'email']) &&
+        isValidId(data.event_id) &&
+        data.tempat_lahir is string && data.tempat_lahir.size() >= 1 && data.tempat_lahir.size() <= 100 &&
+        data.pelatih is string && data.pelatih.size() >= 1 && data.pelatih.size() <= 150 &&
+        data.ortu is string && data.ortu.size() >= 1 && data.ortu.size() <= 150 &&
+        data.whatsapp is string && data.whatsapp.size() >= 1 && data.whatsapp.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150));
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'id', 'nomor_registrasi', 'atlet_id', 'event_id',
+          'total_tagihan', 'status_bayar', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nomor_registrasi', 'atlet_id', 'event_id',
+          'total_tagihan', 'status_bayar', 'bukti_bayar_url',
+          'createdAt', 'verifiedAt'
+        ]) &&
+        isValidRegId(data.id) &&
+        isValidRegId(data.nomor_registrasi) &&
+        data.id == data.nomor_registrasi &&
+        isValidId(data.atlet_id) &&
+        isValidId(data.event_id) &&
+        data.total_tagihan is number && data.total_tagihan >= 0 && data.total_tagihan <= 500000000 &&
+        data.status_bayar in ['Belum Bayar', 'Verifikasi', 'Lunas', 'Ditolak'] &&
+        (!('bukti_bayar_url' in data) || data.bukti_bayar_url == null || (data.bukti_bayar_url is string && data.bukti_bayar_url.size() <= 700000)) &&
+        data.createdAt is timestamp &&
+        (!('verifiedAt' in data) || data.verifiedAt == null || data.verifiedAt is timestamp);
+    }
+
+    function isValidRegItem(data) {
+      return data.keys().hasAll(['id', 'event_id', 'regId', 'raceNumberId', 'seedTime', 'relayMembers']) &&
+        data.keys().hasOnly(['id', 'event_id', 'regId', 'raceNumberId', 'seedTime', 'relayMembers']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        isValidRegId(data.regId) &&
+        isValidId(data.raceNumberId) &&
+        data.seedTime is string && data.seedTime.size() >= 1 && data.seedTime.size() <= 32 &&
+        isValidRelayMembers(data.relayMembers);
+    }
+
+    function isValidHeat(data) {
+      return data.keys().hasAll(['id', 'event_id', 'race_id', 'round', 'heat_no', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'event_id', 'race_id', 'round', 'heat_no', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        isValidId(data.race_id) &&
+        data.round in ['Penyisihan', 'Final'] &&
+        ((data.heat_no is string && data.heat_no.size() >= 1 && data.heat_no.size() <= 16) ||
+         (data.heat_no is number && data.heat_no >= 1 && data.heat_no <= 999)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHeatLane(data) {
+      return data.keys().hasAll([
+          'id', 'event_id', 'heat_id', 'race_id', 'nomor_lintasan',
+          'atlet_id', 'seed_time', 'relay_members', 'waktu', 'status_hasil'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'event_id', 'heat_id', 'race_id', 'nomor_lintasan',
+          'atlet_id', 'seed_time', 'relay_members', 'waktu', 'status_hasil'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.event_id) &&
+        isValidId(data.heat_id) &&
+        isValidId(data.race_id) &&
+        data.nomor_lintasan is number && data.nomor_lintasan >= 1 && data.nomor_lintasan <= 12 &&
+        (data.atlet_id == null || isValidId(data.atlet_id)) &&
+        data.seed_time is string && data.seed_time.size() <= 32 &&
+        isValidRelayMembers(data.relay_members) &&
+        data.waktu is string && data.waktu.size() <= 32 &&
+        data.status_hasil in ['Finish', 'DNS', 'DNF', 'DSQ'];
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'username', 'role', 'event_id', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'username', 'authType', 'role', 'event_id', 'createdBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 150 &&
+        (!('authType' in data) || data.authType in ['google', 'password']) &&
+        data.role in ['event_admin', 'treasurer', 'timekeeper'] &&
+        isValidId(data.event_id) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 150 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isOwner() &&
+        isValidId(eventId) &&
+        isValidEvent(incoming()) &&
+        incoming().id == eventId &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(eventId) &&
+        isValidEvent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        (isOwner() || isEventAdmin(eventId));
+      allow delete: if isValidId(eventId) && isOwner();
+    }
+
+    match /eventTemplates/{templateId} {
+      allow get: if isValidId(templateId);
+      allow list: if true;
+      allow create: if isValidId(templateId) &&
+        isValidEventTemplate(incoming()) &&
+        incoming().id == templateId &&
+        incoming().updatedAt == request.time &&
+        (isOwner() || isEventAdmin(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(templateId) &&
+        isValidEventTemplate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().updatedAt == request.time &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(templateId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /ageCategories/{catId} {
+      allow get: if isValidId(catId);
+      allow list: if true;
+      allow create: if isValidId(catId) &&
+        isValidAgeCategory(incoming()) &&
+        incoming().id == catId &&
+        (isOwner() || isEventAdmin(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(catId) &&
+        isValidAgeCategory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(catId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /raceNumbers/{raceId} {
+      allow get: if isValidId(raceId);
+      allow list: if true;
+      allow create: if isValidId(raceId) &&
+        isValidRaceNumber(incoming()) &&
+        incoming().id == raceId &&
+        (isOwner() || isEventAdmin(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(raceId) &&
+        isValidRaceNumber(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(raceId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /athletes/{athId} {
+      allow get: if isValidId(athId);
+      allow list: if isOwner() || isEventStaff(existing().event_id);
+      allow create: if isValidId(athId) &&
+        isValidAthlete(incoming()) &&
+        incoming().id == athId &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(athId) &&
+        isValidAthlete(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().createdAt == existing().createdAt &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(athId) && (isOwner() || isEventAdmin(existing().event_id));
+
+      // PII Isolation Subcollection
+      match /private/{docId} {
+        allow get: if isValidId(athId) && docId == 'contact' &&
+          (isOwner() || isEventStaff(get(/databases/$(database)/documents/athletes/$(athId)).data.event_id));
+        allow list: if false;
+        allow create: if isValidId(athId) && docId == 'contact' &&
+          isValidAthletePrivate(incoming()) &&
+          existsAfter(/databases/$(database)/documents/athletes/$(athId)) &&
+          getAfter(/databases/$(database)/documents/athletes/$(athId)).data.event_id == incoming().event_id;
+        allow update: if isValidId(athId) && docId == 'contact' &&
+          isValidAthletePrivate(incoming()) &&
+          incoming().event_id == existing().event_id &&
+          (isOwner() || isEventAdmin(existing().event_id));
+        allow delete: if isValidId(athId) &&
+          (isOwner() || (resource != null && isEventAdmin(existing().event_id)));
+      }
+    }
+
+    match /registrations/{regId} {
+      allow get: if isValidRegId(regId);
+      allow list: if isOwner() || isEventStaff(existing().event_id);
+      allow create: if isValidRegId(regId) &&
+        isValidRegistration(incoming()) &&
+        incoming().id == regId &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id)) &&
+        existsAfter(/databases/$(database)/documents/athletes/$(incoming().atlet_id)) &&
+        getAfter(/databases/$(database)/documents/athletes/$(incoming().atlet_id)).data.event_id == incoming().event_id &&
+        (
+          isOwner() ||
+          isEventAdmin(incoming().event_id) ||
+          (incoming().status_bayar == 'Belum Bayar' && (!('bukti_bayar_url' in incoming()) || incoming().bukti_bayar_url == null))
+        );
+      allow update: if isValidRegId(regId) &&
+        isValidRegistration(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().nomor_registrasi == existing().nomor_registrasi &&
+        incoming().atlet_id == existing().atlet_id &&
+        incoming().event_id == existing().event_id &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isOwner() ||
+          isEventAdmin(existing().event_id) ||
+          // Tier 2 Action: Treasurer payment verification
+          (isTreasurer(existing().event_id) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status_bayar', 'verifiedAt']) &&
+            incoming().verifiedAt == request.time) ||
+          // Public Action: Athlete uploads payment proof from E-Ticket (only when Belum Bayar or Ditolak)
+          (existing().status_bayar in ['Belum Bayar', 'Ditolak'] &&
+            incoming().status_bayar == 'Verifikasi' &&
+            incoming().bukti_bayar_url is string &&
+            incoming().bukti_bayar_url.size() > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['bukti_bayar_url', 'status_bayar']))
+        );
+      allow delete: if isValidRegId(regId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /regItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isValidId(itemId) &&
+        isValidRegItem(incoming()) &&
+        incoming().id == itemId &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/raceNumbers/$(incoming().raceNumberId)) &&
+        get(/databases/$(database)/documents/raceNumbers/$(incoming().raceNumberId)).data.event_id == incoming().event_id &&
+        existsAfter(/databases/$(database)/documents/registrations/$(incoming().regId)) &&
+        getAfter(/databases/$(database)/documents/registrations/$(incoming().regId)).data.event_id == incoming().event_id;
+      allow update: if isValidId(itemId) &&
+        isValidRegItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().regId == existing().regId &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(itemId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /heats/{heatId} {
+      allow get: if isValidId(heatId);
+      allow list: if true;
+      allow create: if isValidId(heatId) &&
+        isValidHeat(incoming()) &&
+        incoming().id == heatId &&
+        incoming().createdAt == request.time &&
+        (isOwner() || isEventAdmin(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(heatId) &&
+        isValidHeat(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().createdAt == existing().createdAt &&
+        (isOwner() || isEventAdmin(existing().event_id));
+      allow delete: if isValidId(heatId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /heatLanes/{laneId} {
+      allow get: if isValidId(laneId);
+      allow list: if true;
+      allow create: if isValidId(laneId) &&
+        isValidHeatLane(incoming()) &&
+        incoming().id == laneId &&
+        (isOwner() || isEventAdmin(incoming().event_id)) &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id));
+      allow update: if isValidId(laneId) &&
+        isValidHeatLane(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().event_id == existing().event_id &&
+        incoming().heat_id == existing().heat_id &&
+        incoming().race_id == existing().race_id &&
+        (
+          isOwner() ||
+          isEventAdmin(existing().event_id) ||
+          // Tier 2 Action: Timekeeper records finish time & result status only
+          (isTimekeeper(existing().event_id) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['waktu', 'status_hasil']))
+        );
+      allow delete: if isValidId(laneId) && (isOwner() || isEventAdmin(existing().event_id));
+    }
+
+    match /staffAccounts/{staffId} {
+      allow get: if isValidId(staffId) && (
+        isOwner() ||
+        (isSignedIn() && staffId == request.auth.uid) ||
+        (isVerifiedUser() && staffId == emailKey(request.auth.token.email)) ||
+        (resource != null && isEventAdmin(existing().event_id))
+      );
+      allow list: if isOwner() || isEventAdmin(existing().event_id);
+      allow create: if isValidId(staffId) &&
+        isValidStaffAccount(incoming()) &&
+        incoming().id == staffId &&
+        (!('authType' in incoming()) || incoming().authType == 'password' || incoming().id == emailKey(incoming().email)) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/events/$(incoming().event_id)) &&
+        (
+          isOwner() ||
+          (isEventAdmin(incoming().event_id) && incoming().role in ['treasurer', 'timekeeper'])
+        );
+      allow update: if isValidId(staffId) &&
+        isValidStaffAccount(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isOwner() ||
+          (isEventAdmin(existing().event_id) &&
+            incoming().event_id == existing().event_id &&
+            incoming().role in ['treasurer', 'timekeeper'])
+        );
+      allow delete: if isValidId(staffId) && (
+        isOwner() ||
+        (isEventAdmin(existing().event_id) && existing().role in ['treasurer', 'timekeeper'])
+      );
+    }
+  }
+}
